@@ -1,59 +1,60 @@
-const express = require("express");
-const router = express.Router();
-<<<<<<< HEAD
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-
-let users = []; 
-
-router.post("/register", async (req, res) => {
+// ------------------- Signup -------------------
+router.post("/signup", upload.single("image"), async (req, res) => {
   try {
-    const { email, password } = req.body;
+    console.log("Body received:", req.body);     // هيتطبع name, email, password, confirmPassword
+    console.log("File received:", req.file);     // هيتطبع info عن الصورة لو موجودة
 
-    const existingUser = users.find(u => u.email === email);
-    if (existingUser) {
-      return res.status(400).json({ message: "Email already registered" });
+    const { name, email, password, confirmPassword } = req.body;
+
+    // التحقق من الحقول المطلوبة
+    if (!name || !email || !password || !confirmPassword) {
+      return res.status(400).json({ message: "All fields are required" });
     }
 
+    if (password !== confirmPassword) {
+      return res.status(400).json({ message: "Passwords do not match" });
+    }
+
+    // التحقق من وجود المستخدم مسبقًا
+    const existingUser = await User.findOne({ email });
+    console.log("Existing user check:", existingUser);
+    if (existingUser) return res.status(400).json({ message: "Email already registered" });
+
+    // تشفير الباسورد
+    console.log("Hashing password...");
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const newUser = { id: users.length + 1, email, password: hashedPassword };
-    users.push(newUser);
+    // إنشاء المستخدم
+    console.log("Creating new user...");
+    const newUser = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      image: req.file?.filename || null
+    });
 
-    res.status(201).json({ message: "User registered successfully", user: { id: newUser.id, email: newUser.email } });
+    console.log("User created successfully:", newUser);
+
+    // توليد التوكن
+    const token = jwt.sign(
+      { id: newUser._id, email: newUser.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "100y" }
+    );
+
+    res.status(201).json({
+      message: "User registered successfully",
+      user: {
+        id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+        image: newUser.image
+      },
+      token
+    });
+
   } catch (err) {
-    console.error(err);
+    console.error("Signup Error Details:", err);  // هيتطبع سبب الخطأ كامل في console
     res.status(500).json({ message: "Internal server error" });
   }
 });
-
-router.post("/login", async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    const user = users.find(u => u.email === email);
-    if (!user) {
-      return res.status(401).json({ message: "Invalid email or password" });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(401).json({ message: "Invalid email or password" });
-    }
-
-    const token = jwt.sign({ id: user.id, email: user.email }, "secretKey", { expiresIn: "1h" });
-
-    res.json({ message: "Login successful", token });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Internal server error" });
-  }
-});
-=======
->>>>>>> e6187289e5c8e2b6df654ac0dcba3631db3df171
-
-router.get("/", (req, res) => {
-  res.json({ message: "Auth routes working" });
-});
-
-module.exports = router;
