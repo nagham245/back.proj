@@ -1,91 +1,107 @@
 const Item = require("../models/Item");
 
+// إنشاء عنصر جديد
 exports.createItem = async (req, res) => {
   try {
     const newItem = new Item({
-      title: req.body.title,
-      description: req.body.description,
-      condition: req.body.condition,
-      category: req.body.category,
-      isDonation: req.body.isDonation,
-
-      mainImage: "", 
-      mainImage: "", // مفيش صورة بعد
-
+      ...req.body,
+      mainImage: req.file ? req.file.filename : "",
+      owner: req.user.id
     });
-
     const savedItem = await newItem.save();
     res.status(201).json(savedItem);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
 };
 
+// رفع الصورة الرئيسية
 exports.uploadMainImage = async (req, res) => {
   try {
     const item = await Item.findById(req.params.id);
     if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
 
     if (req.file) {
       item.mainImage = req.file.filename;
       await item.save();
-      return res.status(200).json({ message: "Image uploaded successfully", item });
+      res.status(200).json({ message: "Image uploaded successfully", item });
     } else {
-      return res.status(400).json({ message: "No image file provided" });
+      res.status(400).json({ message: "No image file provided" });
     }
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };
 
-exports.getAllItems = async (req, res) => {
+// رفع gallery
+exports.uploadGallery = async (req, res) => {
   try {
-    const items = await Item.find();
-    res.status(200).json(items);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
+
+    const imagePaths = req.files.map(file => file.filename);
+    if (!item.images) item.images = [];
+    item.images.push(...imagePaths);
+    await item.save();
+
+    res.status(200).json({ message: "Images uploaded successfully", item });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };
 
+// جلب كل العناصر الخاصة باليوزر
+exports.getUserItems = async (req, res) => {
+  try {
+    const items = await Item.find({ owner: req.user.id });
+    res.status(200).json(items);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+// جلب عنصر بالـ ID
 exports.getItemById = async (req, res) => {
   try {
     const item = await Item.findById(req.params.id);
     if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
     res.status(200).json(item);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };
 
+// تعديل عنصر
 exports.updateItem = async (req, res) => {
   try {
-    const updatedData = {
-      title: req.body.title,
-      description: req.body.description,
-      condition: req.body.condition,
-      category: req.body.category,
-      isDonation: req.body.isDonation,
-    };
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
 
-    if (req.file) {
-      updatedData.mainImage = req.file.filename;
-    }
+    const updatedData = { ...req.body };
+    if (req.file) updatedData.mainImage = req.file.filename;
 
-    const updatedItem = await Item.findByIdAndUpdate(req.params.id, updatedData, { new: true });
-    if (!updatedItem) return res.status(404).json({ message: "Item not found" });
-
-    res.status(200).json(updatedItem);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
+    Object.assign(item, updatedData);
+    await item.save();
+    res.status(200).json(item);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
   }
 };
 
+// حذف عنصر
 exports.deleteItem = async (req, res) => {
   try {
-    const deletedItem = await Item.findByIdAndDelete(req.params.id);
-    if (!deletedItem) return res.status(404).json({ message: "Item not found" });
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
+
+    await item.deleteOne();
     res.status(200).json({ message: "Item deleted successfully" });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };

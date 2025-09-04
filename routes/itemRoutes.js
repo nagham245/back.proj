@@ -2,12 +2,15 @@ const express = require("express");
 const router = express.Router();
 const Item = require("../models/Item");
 const upload = require("../middleware/upload");
+const authMiddleware = require("../middleware/auth");
 
-router.post("/", async (req, res) => {
+// ------------------- Add Item -------------------
+router.post("/", authMiddleware, upload.single("image"), async (req, res) => {
   try {
     const newItem = new Item({
       ...req.body,
-      mainImage: "", 
+      mainImage: req.file ? req.file.filename : "",
+      owner: req.user.id // ربط العنصر باليوزر
     });
     const savedItem = await newItem.save();
     res.status(201).json(savedItem);
@@ -16,10 +19,12 @@ router.post("/", async (req, res) => {
   }
 });
 
-router.post("/upload-image/:id", upload.single("image"), async (req, res) => {
+// ------------------- Upload Main Image -------------------
+router.post("/upload-image/:id", authMiddleware, upload.single("image"), async (req, res) => {
   try {
     const item = await Item.findById(req.params.id);
     if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
 
     if (req.file) {
       item.mainImage = req.file.filename;
@@ -33,14 +38,15 @@ router.post("/upload-image/:id", upload.single("image"), async (req, res) => {
   }
 });
 
-router.post("/upload-gallery/:id", upload.array("images", 5), async (req, res) => {
+// ------------------- Upload Gallery -------------------
+router.post("/upload-gallery/:id", authMiddleware, upload.array("images", 5), async (req, res) => {
   try {
     const item = await Item.findById(req.params.id);
-    if (!item) {
-      return res.status(404).json({ message: "Item not found" });
-    }
+    if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
+
     const imagePaths = req.files.map(file => file.filename);
-    if(!item.images) item.images = []; 
+    if (!item.images) item.images = [];
     item.images.push(...imagePaths);
     await item.save();
 
@@ -50,45 +56,53 @@ router.post("/upload-gallery/:id", upload.array("images", 5), async (req, res) =
   }
 });
 
-router.get("/", async (req, res) => {
+// ------------------- Get all items of current user -------------------
+router.get("/my-items/list", authMiddleware, async (req, res) => {
   try {
-    const items = await Item.find();
+    const items = await Item.find({ owner: req.user.id });
     res.json(items);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-router.get("/:id", async (req, res) => {
+// ------------------- Get item by ID -------------------
+router.get("/:id", authMiddleware, async (req, res) => {
   try {
     const item = await Item.findById(req.params.id);
     if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
     res.json(item);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-router.put("/:id", upload.single("image"), async (req, res) => {
+// ------------------- Update item -------------------
+router.put("/:id", authMiddleware, upload.single("image"), async (req, res) => {
   try {
-    const updatedData = { ...req.body };
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
 
-    if (req.file) {
-      updatedData.mainImage = req.file.filename;
-    }
+    const updatedData = { ...req.body };
+    if (req.file) updatedData.mainImage = req.file.filename;
 
     const updatedItem = await Item.findByIdAndUpdate(req.params.id, updatedData, { new: true });
-    if (!updatedItem) return res.status(404).json({ message: "Item not found" });
     res.json(updatedItem);
   } catch (err) {
     res.status(400).json({ message: err.message });
   }
 });
 
-router.delete("/:id", async (req, res) => {
+// ------------------- Delete item -------------------
+router.delete("/:id", authMiddleware, async (req, res) => {
   try {
-    const deletedItem = await Item.findByIdAndDelete(req.params.id);
-    if (!deletedItem) return res.status(404).json({ message: "Item not found" });
+    const item = await Item.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "Item not found" });
+    if (item.owner.toString() !== req.user.id) return res.status(403).json({ message: "Forbidden" });
+
+    await Item.findByIdAndDelete(req.params.id);
     res.json({ message: "Item deleted successfully" });
   } catch (err) {
     res.status(500).json({ message: err.message });
