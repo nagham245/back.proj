@@ -8,3 +8,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 desktop.ini
+node_modules/
+.env
+uploads_users/
+uploads_items/
